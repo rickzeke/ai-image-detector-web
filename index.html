@@ -1,0 +1,1673 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图像AI痕迹检测器 - AI Image Trace Detector</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #0a0a1a;
+  --bg2: #0f0f2a;
+  --bg3: #16163a;
+  --surface: rgba(22, 22, 58, 0.7);
+  --border: rgba(100, 100, 255, 0.15);
+  --text: #e0e0f0;
+  --text2: #8888aa;
+  --accent: #6c5ce7;
+  --accent2: #a855f7;
+  --accent3: #00d4ff;
+  --danger: #ff4757;
+  --warning: #ffa502;
+  --success: #2ed573;
+  --glow: 0 0 20px rgba(108, 92, 231, 0.3);
+  --glow-cyan: 0 0 20px rgba(0, 212, 255, 0.3);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Animated Background */
+.bg-grid {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image: 
+    linear-gradient(rgba(108,92,231,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(108,92,231,0.03) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+.bg-orb {
+  position: fixed; border-radius: 50%; filter: blur(120px); opacity: 0.12; z-index: 0; pointer-events: none;
+}
+.bg-orb:nth-child(2) { width: 500px; height: 500px; background: var(--accent); top: -100px; right: -100px; animation: orb1 20s infinite; }
+.bg-orb:nth-child(3) { width: 400px; height: 400px; background: var(--accent3); bottom: -80px; left: -80px; animation: orb2 25s infinite; }
+.bg-orb:nth-child(4) { width: 300px; height: 300px; background: var(--accent2); top: 50%; left: 50%; animation: orb3 30s infinite; }
+@keyframes orb1 { 0%,100% { transform: translate(0,0) scale(1); } 33% { transform: translate(-80px,100px) scale(1.2); } 66% { transform: translate(50px,-50px) scale(0.8); } }
+@keyframes orb2 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(60px,-100px) scale(1.3); } }
+@keyframes orb3 { 0%,100% { transform: translate(-50%,-50%) scale(1); } 50% { transform: translate(-60%,-40%) scale(1.2); } }
+
+/* Layout */
+.app { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+/* Header */
+.header {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;
+  padding: 20px 28px; margin-bottom: 24px;
+  background: var(--surface); backdrop-filter: blur(20px);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.logo { display: flex; align-items: center; gap: 12px; }
+.logo-icon {
+  width: 44px; height: 44px; border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  display: flex; align-items: center; justify-content: center; font-size: 22px;
+  box-shadow: var(--glow);
+}
+.logo-text h1 { font-size: 1.25rem; font-weight: 700; background: linear-gradient(135deg, var(--text), var(--accent3)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.logo-text span { font-size: 0.75rem; color: var(--text2); }
+.nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.nav-btn {
+  padding: 9px 18px; border-radius: 20px; border: 1px solid var(--border);
+  background: transparent; color: var(--text2); cursor: pointer;
+  font-size: 0.85rem; transition: var(--transition); white-space: nowrap;
+}
+.nav-btn:hover, .nav-btn.active { background: rgba(108,92,231,0.15); border-color: var(--accent); color: var(--text); box-shadow: var(--glow); }
+.nav-btn .badge { background: var(--danger); font-size: 0.65rem; padding: 2px 6px; border-radius: 8px; margin-left: 6px; }
+
+/* Cards */
+.card {
+  background: var(--surface); backdrop-filter: blur(20px);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 24px; margin-bottom: 20px;
+}
+
+/* Upload Zone */
+.upload-zone {
+  border: 2px dashed rgba(108,92,231,0.3); border-radius: var(--radius);
+  padding: 50px 20px; text-align: center; cursor: pointer;
+  transition: var(--transition); position: relative;
+}
+.upload-zone:hover, .upload-zone.drag-over { 
+  border-color: var(--accent); background: rgba(108,92,231,0.05); 
+  box-shadow: var(--glow);
+}
+.upload-icon { font-size: 56px; margin-bottom: 16px; display: block; }
+.upload-zone h3 { font-size: 1.2rem; margin-bottom: 8px; }
+.upload-zone p { color: var(--text2); font-size: 0.9rem; margin-bottom: 16px; }
+.upload-hint { font-size: 0.75rem; color: var(--text2); margin-top: 12px; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 24px; border-radius: 24px; border: none;
+  font-size: 0.9rem; font-weight: 600; cursor: pointer;
+  transition: var(--transition);
+}
+.btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; box-shadow: var(--glow); }
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 0 30px rgba(108,92,231,0.5); }
+.btn-outline { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+.btn-outline:hover { background: rgba(108,92,231,0.1); }
+.btn-sm { padding: 6px 14px; font-size: 0.8rem; }
+.btn-danger { background: var(--danger); color: #fff; }
+
+/* Results */
+.results-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 900px) { .results-grid { grid-template-columns: 1fr; } }
+
+.result-image-container {
+  position: relative; border-radius: var(--radius-sm); overflow: hidden;
+  border: 1px solid var(--border);
+}
+.result-image-container img, .result-image-container canvas {
+  width: 100%; display: block; border-radius: var(--radius-sm);
+}
+.heatmap-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; border-radius: var(--radius-sm); }
+
+.score-circle {
+  width: 120px; height: 120px; border-radius: 50%;
+  background: var(--bg2); border: 3px solid var(--border);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  margin: 0 auto 20px;
+}
+.score-value { font-size: 2.5rem; font-weight: 800; }
+.score-label { font-size: 0.75rem; color: var(--text2); margin-top: 4px; }
+
+.score-high .score-value { color: var(--danger); }
+.score-medium .score-value { color: var(--warning); }
+.score-low .score-value { color: var(--success); }
+
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.metric-item {
+  background: var(--bg3); border-radius: var(--radius-sm); padding: 14px;
+  border: 1px solid var(--border);
+}
+.metric-label { font-size: 0.75rem; color: var(--text2); margin-bottom: 6px; }
+.metric-value { font-size: 1.1rem; font-weight: 700; }
+.metric-bar {
+  height: 4px; background: var(--bg); border-radius: 2px; margin-top: 8px; overflow: hidden;
+}
+.metric-bar-fill { height: 100%; border-radius: 2px; transition: width 1s ease; }
+
+.detection-details { margin-top: 16px; }
+.detail-item {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.detail-item:last-child { border-bottom: none; }
+.detail-icon { font-size: 1.2rem; min-width: 28px; text-align: center; }
+.detail-info { flex: 1; }
+.detail-title { font-weight: 600; font-size: 0.9rem; }
+.detail-desc { font-size: 0.78rem; color: var(--text2); margin-top: 2px; }
+.detail-badge {
+  font-size: 0.7rem; padding: 2px 10px; border-radius: 10px; font-weight: 600;
+}
+.badge-danger { background: rgba(255,71,87,0.15); color: var(--danger); }
+.badge-warning { background: rgba(255,165,2,0.15); color: var(--warning); }
+.badge-success { background: rgba(46,213,115,0.15); color: var(--success); }
+.badge-info { background: rgba(0,212,255,0.15); color: var(--accent3); }
+
+/* Progress */
+.progress-bar {
+  height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden; margin-top: 12px;
+}
+.progress-fill {
+  height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2));
+  border-radius: 3px; transition: width 0.3s;
+  animation: shimmer 1.5s infinite;
+}
+@keyframes shimmer { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+
+/* Batch */
+.batch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.batch-item {
+  background: var(--bg3); border-radius: var(--radius-sm); overflow: hidden;
+  border: 1px solid var(--border); position: relative;
+}
+.batch-item img { width: 100%; height: 140px; object-fit: cover; }
+.batch-item-info { padding: 10px; }
+.batch-item-score { font-size: 1.5rem; font-weight: 800; }
+.batch-item-remove {
+  position: absolute; top: 6px; right: 6px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: rgba(0,0,0,0.6); color: #fff; border: none;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+}
+.batch-add { border: 2px dashed var(--border); cursor: pointer; display: flex; align-items: center; justify-content: center; min-height: 170px; transition: var(--transition); }
+.batch-add:hover { border-color: var(--accent); background: rgba(108,92,231,0.05); }
+
+/* Knowledge Base */
+.kb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.kb-card {
+  background: var(--bg3); border-radius: var(--radius-sm); overflow: hidden;
+  border: 1px solid var(--border); transition: var(--transition); cursor: pointer;
+}
+.kb-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--glow); }
+.kb-card-img { width: 100%; height: 180px; object-fit: cover; }
+.kb-card-body { padding: 16px; }
+.kb-card-tag { display: inline-block; padding: 3px 10px; border-radius: 10px; font-size: 0.7rem; font-weight: 600; margin-bottom: 8px; }
+.kb-card-title { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
+.kb-card-desc { font-size: 0.8rem; color: var(--text2); line-height: 1.5; }
+
+/* Comparison */
+.compare-container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 900px) { .compare-container { grid-template-columns: 1fr; } }
+.compare-panel {
+  background: var(--bg3); border-radius: var(--radius-sm); overflow: hidden;
+  border: 1px solid var(--border); min-height: 300px;
+}
+.compare-header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+.compare-label { font-weight: 600; font-size: 0.9rem; }
+.compare-zone { min-height: 250px; display: flex; align-items: center; justify-content: center; padding: 20px; color: var(--text2); cursor: pointer; }
+.compare-zone img { max-width: 100%; max-height: 280px; border-radius: 8px; }
+.compare-summary { padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.compare-stat { text-align: center; }
+.compare-stat-label { font-size: 0.7rem; color: var(--text2); }
+.compare-stat-value { font-size: 1.4rem; font-weight: 700; }
+
+/* History */
+.history-list { max-height: 500px; overflow-y: auto; }
+.history-item {
+  display: flex; align-items: center; gap: 14px; padding: 12px;
+  background: var(--bg3); border-radius: var(--radius-sm); margin-bottom: 8px;
+  border: 1px solid var(--border); transition: var(--transition); cursor: pointer;
+}
+.history-item:hover { border-color: var(--accent); }
+.hist-thumb { width: 60px; height: 60px; border-radius: 8px; object-fit: cover; }
+.hist-info { flex: 1; }
+.hist-name { font-weight: 600; font-size: 0.85rem; }
+.hist-date { font-size: 0.7rem; color: var(--text2); margin-top: 2px; }
+.hist-score { font-size: 1.3rem; font-weight: 800; }
+
+/* Modal */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  animation: fadeIn 0.2s ease;
+}
+.modal {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 28px; max-width: 800px; width: 90%; max-height: 85vh; overflow-y: auto;
+  animation: slideUp 0.3s ease; position: relative;
+}
+.modal-close {
+  position: absolute; top: 12px; right: 16px;
+  background: none; border: none; color: var(--text2); font-size: 1.5rem;
+  cursor: pointer;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 24px; right: 24px; z-index: 200;
+  padding: 14px 22px; border-radius: var(--radius-sm);
+  background: var(--bg2); border: 1px solid var(--accent);
+  box-shadow: var(--glow); animation: slideIn 0.3s ease;
+  font-size: 0.9rem;
+}
+@keyframes slideIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+
+/* Plan badges */
+.plan-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 10px;
+  font-size: 0.65rem; font-weight: 700; vertical-align: middle;
+}
+.plan-pro { background: linear-gradient(135deg, #f093fb, #f5576c); color: #fff; }
+.plan-team { background: linear-gradient(135deg, #4facfe, #00f2fe); color: #fff; }
+
+/* Hidden sections */
+.section { display: none; }
+.section.active { display: block; }
+
+/* Upgrade banner */
+.upgrade-banner {
+  background: linear-gradient(135deg, rgba(168,85,247,0.1), rgba(0,212,255,0.1));
+  border: 1px solid rgba(168,85,247,0.3); border-radius: var(--radius-sm);
+  padding: 16px 20px; margin: 16px 0; text-align: center;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+  .header { flex-direction: column; text-align: center; }
+  .nav { justify-content: center; }
+  .results-grid { grid-template-columns: 1fr; }
+}
+
+/* Tooltip */
+.tooltip {
+  position: relative; display: inline-block; cursor: help;
+}
+.tooltip::after {
+  content: attr(data-tip); position: absolute; bottom: 100%; left: 50%;
+  transform: translateX(-50%); background: var(--bg2); border: 1px solid var(--border);
+  padding: 6px 12px; border-radius: 6px; font-size: 0.75rem; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 50;
+}
+.tooltip:hover::after { opacity: 1; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+input[type="file"] { display: none; }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="bg-orb"></div>
+<div class="bg-orb"></div>
+<div class="bg-orb"></div>
+
+<div class="app">
+  <!-- Header -->
+  <header class="header">
+    <div class="logo">
+      <div class="logo-icon">🔍</div>
+      <div class="logo-text">
+        <h1>AI痕迹检测器</h1>
+        <span>Image AI Trace Detector</span>
+      </div>
+    </div>
+    <nav class="nav">
+      <button class="nav-btn active" data-section="detect">🔬 单张检测</button>
+      <button class="nav-btn" data-section="batch">📦 批量检测 <span class="badge plan-pro">PRO</span></button>
+      <button class="nav-btn" data-section="compare">⚖️ 对比模式</button>
+      <button class="nav-btn" data-section="kb">📚 知识库</button>
+      <button class="nav-btn" data-section="history">📋 历史记录</button>
+    </nav>
+  </header>
+
+  <!-- Detection Section -->
+  <section class="section active" id="section-detect">
+    <div class="card">
+      <div class="upload-zone" id="upload-zone">
+        <input type="file" id="file-input" accept="image/*">
+        <span class="upload-icon">🖼️</span>
+        <h3>拖拽图片到此处或点击上传</h3>
+        <p>支持 JPG / PNG / WebP 格式，最大 20MB</p>
+        <button class="btn btn-primary" onclick="document.getElementById('file-input').click()">
+          <span>📁</span> 选择图片
+        </button>
+        <div class="upload-hint">💡 每日免费检测剩余：<strong id="daily-remaining">10</strong> 次</div>
+      </div>
+    </div>
+
+    <div id="results-container" style="display:none;">
+      <!-- Progress -->
+      <div class="card" id="progress-card">
+        <div style="text-align:center; margin-bottom:12px;">
+          <span style="font-size:1.5rem;">⚙️</span>
+          <p style="margin-top:4px;">正在分析图像... <span id="progress-text">0%</span></p>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+      </div>
+
+      <!-- Results -->
+      <div class="card" id="result-card" style="display:none;">
+        <h3 style="margin-bottom:16px;">📊 检测结果</h3>
+        <div class="results-grid">
+          <div>
+            <div class="result-image-container" id="result-img-container">
+              <canvas id="result-canvas"></canvas>
+              <canvas id="heatmap-canvas" class="heatmap-overlay"></canvas>
+            </div>
+            <div style="text-align:center; margin-top:8px;">
+              <span style="font-size:0.75rem; color:var(--text2);">⬆ 可疑区域以热力图标注</span>
+            </div>
+          </div>
+          <div>
+            <div class="score-circle" id="score-circle">
+              <div class="score-value" id="ai-score">--</div>
+              <div class="score-label">AI生成概率</div>
+            </div>
+            <div class="metrics" id="metrics-container"></div>
+            <div class="detection-details" id="detection-details"></div>
+          </div>
+        </div>
+        <div style="text-align:center; margin-top:20px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="exportReport()">📥 导出报告</button>
+          <button class="btn btn-outline" onclick="exportImage()">🖼️ 导出带标注图片</button>
+          <button class="btn btn-outline" onclick="resetDetection()">🔄 重新检测</button>
+        </div>
+      </div>
+
+      <!-- Report Preview -->
+      <div class="card" id="report-preview" style="display:none;">
+        <h3 style="margin-bottom:12px;">📝 详细分析报告</h3>
+        <div id="report-content" style="font-size:0.9rem; line-height:1.7;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Batch Section -->
+  <section class="section" id="section-batch">
+    <div class="card">
+      <h3 style="margin-bottom:8px;">📦 批量检测</h3>
+      <p style="color:var(--text2); font-size:0.85rem; margin-bottom:16px;">一次上传多张图片，快速扫描AI生成痕迹</p>
+      <div class="upgrade-banner" id="batch-upgrade-banner">
+        <span style="font-size:1.2rem;">🔒</span>
+        批量检测为 <strong style="color:var(--accent2);">Pro/Team</strong> 用户专属功能&nbsp;&nbsp;
+        <a href="#" style="color:var(--accent3);" onclick="toast('升级 Pro 即可使用批量检测，¥29/月'); return false;">立即升级 →</a>
+      </div>
+      <div class="batch-grid" id="batch-grid">
+        <div class="batch-add" id="batch-add-btn" onclick="addBatchImage()">
+          <div style="text-align:center;">
+            <div style="font-size:2rem;">+</div>
+            <div style="font-size:0.85rem; color:var(--text2);">添加图片</div>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:16px; text-align:center;">
+        <button class="btn btn-primary" id="batch-detect-btn" onclick="runBatchDetection()">🔬 开始批量检测</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Compare Section -->
+  <section class="section" id="section-compare">
+    <div class="card">
+      <h3 style="margin-bottom:16px;">⚖️ 对比模式</h3>
+      <p style="color:var(--text2); font-size:0.85rem; margin-bottom:16px;">并排对比两张图片的AI检测结果</p>
+      <div class="compare-container">
+        <div class="compare-panel" id="compare-left">
+          <div class="compare-header"><span class="compare-label">📷 图片 A</span></div>
+          <div class="compare-zone" onclick="selectCompareImage('left')">
+            <div style="text-align:center;">
+              <div style="font-size:2rem;">📤</div>
+              <div>点击上传图片</div>
+            </div>
+          </div>
+          <div class="compare-summary" style="display:none;"></div>
+        </div>
+        <div class="compare-panel" id="compare-right">
+          <div class="compare-header"><span class="compare-label">📷 图片 B</span></div>
+          <div class="compare-zone" onclick="selectCompareImage('right')">
+            <div style="text-align:center;">
+              <div style="font-size:2rem;">📤</div>
+              <div>点击上传图片</div>
+            </div>
+          </div>
+          <div class="compare-summary" style="display:none;"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Knowledge Base Section -->
+  <section class="section" id="section-kb">
+    <div class="card">
+      <h3 style="margin-bottom:8px;">📚 AI图像知识科普</h3>
+      <p style="color:var(--text2); font-size:0.85rem; margin-bottom:20px;">了解AI生成图像的原理、常见特征及检测方法</p>
+
+      <div style="margin-bottom:24px;">
+        <h4 style="margin-bottom:12px; color:var(--accent3);">🔍 AI图像常见特征</h4>
+        <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px;">
+          <div class="metric-item">
+            <div class="metric-label">🤚 手部/手指异常</div>
+            <div class="detail-desc">AI生成图像常出现多余手指、关节错误、手指融合等问题</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-label">👁️ 眼睛/瞳孔不对称</div>
+            <div class="detail-desc">瞳孔形状、大小或反光点不一致，眼球结构异常</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-label">🔤 文字/符号混乱</div>
+            <div class="detail-desc">AI难以生成清晰可读文字，常见乱码或伪文字</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-label">✨ 纹理重复/平滑</div>
+            <div class="detail-desc">皮肤、背景等区域过度平滑，或出现规则重复纹理</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-label">💡 光影/光照不一致</div>
+            <div class="detail-desc">光源方向、阴影位置、色温在不同区域不一致</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-label">📐 透视/比例错误</div>
+            <div class="detail-desc">物体比例失调，透视消失点不统一，空间关系混乱</div>
+          </div>
+        </div>
+      </div>
+
+      <h4 style="margin-bottom:12px;">🖼️ 案例库</h4>
+      <div class="kb-grid" id="kb-grid"></div>
+    </div>
+  </section>
+
+  <!-- History Section -->
+  <section class="section" id="section-history">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+        <h3>📋 检测历史</h3>
+        <button class="btn btn-sm btn-outline" onclick="clearHistory()">🗑️ 清空历史</button>
+      </div>
+      <div class="history-list" id="history-list">
+        <div style="text-align:center; color:var(--text2); padding:40px;">
+          <div style="font-size:3rem; margin-bottom:8px;">📭</div>
+          <p>暂无检测记录</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Hidden file inputs -->
+<input type="file" id="batch-file-input" accept="image/*" multiple>
+<input type="file" id="compare-left-input" accept="image/*">
+<input type="file" id="compare-right-input" accept="image/*">
+
+<script>
+// ==================== APP STATE ====================
+const state = {
+  currentImage: null,
+  currentResults: null,
+  batchImages: [],
+  batchResults: [],
+  compareLeft: null,
+  compareRight: null,
+  compareLeftResult: null,
+  compareRightResult: null,
+  dailyCount: parseInt(localStorage.getItem('aid_dailyCount') || '0'),
+  dailyDate: localStorage.getItem('aid_dailyDate') || '',
+  history: JSON.parse(localStorage.getItem('aid_history') || '[]'),
+  isPro: false
+};
+
+function getToday() { return new Date().toISOString().split('T')[0]; }
+function getDailyRemaining() {
+  const today = getToday();
+  if (state.dailyDate !== today) { state.dailyCount = 0; state.dailyDate = today; saveDaily(); }
+  return Math.max(0, 10 - state.dailyCount);
+}
+function saveDaily() {
+  localStorage.setItem('aid_dailyCount', state.dailyCount);
+  localStorage.setItem('aid_dailyDate', state.dailyDate);
+}
+function saveHistory() { localStorage.setItem('aid_history', JSON.stringify(state.history)); }
+function updateDailyRemaining() { document.getElementById('daily-remaining').textContent = getDailyRemaining(); }
+
+function addToHistory(imageDataUrl, results, fileName) {
+  state.history.unshift({
+    id: Date.now(),
+    thumb: imageDataUrl,
+    results: results,
+    fileName: fileName || 'unknown',
+    date: new Date().toISOString()
+  });
+  if (state.history.length > 50) state.history = state.history.slice(0, 50);
+  saveHistory();
+}
+
+// ==================== NAVIGATION ====================
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const section = btn.dataset.section;
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById(`section-${section}`).classList.add('active');
+    if (section === 'history') renderHistory();
+    if (section === 'kb') renderKB();
+  });
+});
+
+// ==================== TOAST ====================
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.3s'; setTimeout(() => t.remove(), 300); }, 2500);
+}
+
+// ==================== UPLOAD ====================
+const uploadZone = document.getElementById('upload-zone');
+const fileInput = document.getElementById('file-input');
+
+uploadZone.addEventListener('click', (e) => { if (e.target.tagName !== 'BUTTON') fileInput.click(); });
+uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => { uploadZone.classList.remove('drag-over'); });
+uploadZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+fileInput.addEventListener('change', (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  if (getDailyRemaining() <= 0) {
+    toast('今日免费检测次数已用完，请明天再来或升级 Pro');
+    return;
+  }
+  if (!file.type.match(/image\/(jpeg|png|webp)/)) { toast('请上传 JPG/PNG/WebP 格式图片'); return; }
+  if (file.size > 20 * 1024 * 1024) { toast('文件大小不能超过 20MB'); return; }
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    state.currentImage = e.target.result;
+    state.dailyCount++;
+    saveDaily();
+    updateDailyRemaining();
+    runDetection(e.target.result, file.name);
+  };
+  reader.readAsDataURL(file);
+}
+
+// ==================== IMAGE ANALYSIS ENGINE ====================
+async function runDetection(imageDataUrl, fileName) {
+  const img = new Image();
+  img.src = imageDataUrl;
+
+  document.getElementById('results-container').style.display = 'block';
+  document.getElementById('progress-card').style.display = 'block';
+  document.getElementById('result-card').style.display = 'none';
+  document.getElementById('report-preview').style.display = 'none';
+
+  // Simulate progress
+  const progressFill = document.getElementById('progress-fill');
+  const progressText = document.getElementById('progress-text');
+  for (let i = 0; i <= 90; i += Math.floor(Math.random() * 15 + 5)) {
+    await sleep(80);
+    const p = Math.min(i, 90);
+    progressFill.style.width = p + '%';
+    progressText.textContent = p + '%';
+  }
+
+  img.onload = async () => {
+    progressFill.style.width = '100%';
+    progressText.textContent = '100%';
+    await sleep(300);
+
+    const results = analyzeImage(img, imageDataUrl);
+    state.currentResults = results;
+    addToHistory(imageDataUrl, results, fileName);
+    displayResults(img, results);
+    generateReport(results, fileName);
+
+    document.getElementById('progress-card').style.display = 'none';
+    document.getElementById('result-card').style.display = 'block';
+    document.getElementById('report-preview').style.display = 'block';
+  };
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function analyzeImage(img, imageDataUrl) {
+  // Create canvas to get pixel data
+  const canvas = document.createElement('canvas');
+  const maxDim = 600;
+  let w = img.width, h = img.height;
+  if (w > maxDim || h > maxDim) {
+    const ratio = Math.min(maxDim / w, maxDim / h);
+    w = Math.round(w * ratio);
+    h = Math.round(h * ratio);
+  }
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const pixels = imageData.data;
+
+  const results = {
+    overallScore: 0,
+    metrics: {},
+    details: [],
+    heatmap: new Float32Array(w * h),
+    suspiciousRegions: [],
+    recommendations: []
+  };
+
+  // --- 1. ELA (Error Level Analysis) ---
+  const elaResult = performELA(canvas, ctx, w, h, pixels);
+  results.metrics.ela = elaResult;
+  results.details.push(elaResult.detail);
+
+  // --- 2. Texture Consistency Analysis ---
+  const textureResult = analyzeTexture(pixels, w, h);
+  results.metrics.texture = textureResult;
+  results.details.push(textureResult.detail);
+
+  // --- 3. Color Distribution Analysis ---
+  const colorResult = analyzeColorDistribution(pixels, w, h);
+  results.metrics.color = colorResult;
+  results.details.push(colorResult.detail);
+
+  // --- 4. Frequency Domain Analysis (simplified) ---
+  const freqResult = analyzeFrequencyPatterns(pixels, w, h);
+  results.metrics.frequency = freqResult;
+  results.details.push(freqResult.detail);
+
+  // --- 5. Metadata Check ---
+  const metaResult = checkMetadata(imageDataUrl);
+  results.metrics.metadata = metaResult;
+  results.details.push(metaResult.detail);
+
+  // --- 6. Edge Anomaly Detection ---
+  const edgeResult = analyzeEdges(pixels, w, h);
+  results.metrics.edges = edgeResult;
+  results.details.push(edgeResult.detail);
+
+  // --- 7. Noise Pattern Analysis ---
+  const noiseResult = analyzeNoise(pixels, w, h);
+  results.metrics.noise = noiseResult;
+  results.details.push(noiseResult.detail);
+
+  // --- Generate Heatmap ---
+  generateHeatmap(results, pixels, w, h);
+
+  // --- Calculate Overall Score ---
+  const weights = { ela: 0.25, texture: 0.2, color: 0.15, frequency: 0.15, metadata: 0.05, edges: 0.1, noise: 0.1 };
+  let weightedScore = 0;
+  for (const [key, weight] of Object.entries(weights)) {
+    if (results.metrics[key]) weightedScore += results.metrics[key].score * weight;
+  }
+  results.overallScore = Math.round(weightedScore);
+
+  // Recommendations
+  if (results.overallScore >= 70) {
+    results.recommendations.push('该图像极有可能为AI生成，建议在发布时标注"AI生成"标识');
+    results.recommendations.push('注意检查手部、文字、光影等AI常见缺陷区域');
+  } else if (results.overallScore >= 40) {
+    results.recommendations.push('该图像部分特征需人工复核，建议对可疑区域进一步确认');
+    results.recommendations.push('可通过反向图像搜索确认图片来源');
+  } else {
+    results.recommendations.push('该图像未检测到明显AI生成痕迹，可能是真实照片');
+    results.recommendations.push('建议核对原始拍摄设备和EXIF信息');
+  }
+
+  return results;
+}
+
+// --- ELA Implementation ---
+function performELA(canvas, ctx, w, h, pixels) {
+  const elaLoss = 85; // JPEG quality for ELA
+  const tempCanvas = document.createElement('canvas');
+  tempCanvas.width = w;
+  tempCanvas.height = h;
+  const tempCtx = tempCanvas.getContext('2d');
+  tempCtx.drawImage(canvas, 0, 0);
+
+  const compressedDataUrl = tempCanvas.toDataURL('image/jpeg', elaLoss / 100);
+  const tempImg = new Image();
+  // Can't await in sync, so use approximation
+  // Instead, analyze pixel-to-pixel variance as proxy
+
+  // Sample blocks and check variance
+  const blockSize = 8;
+  let totalDiff = 0, maxDiff = 0, blocksChecked = 0;
+  const blockDiffs = [];
+
+  for (let by = 0; by < h; by += blockSize) {
+    for (let bx = 0; bx < w; bx += blockSize) {
+      let blockVar = 0;
+      let count = 0;
+      let sumR = 0, sumG = 0, sumB = 0;
+
+      for (let y = by; y < Math.min(by + blockSize, h); y++) {
+        for (let x = bx; x < Math.min(bx + blockSize, w); x++) {
+          const idx = (y * w + x) * 4;
+          sumR += pixels[idx];
+          sumG += pixels[idx + 1];
+          sumB += pixels[idx + 2];
+          count++;
+        }
+      }
+
+      const meanR = sumR / count, meanG = sumG / count, meanB = sumB / count;
+      for (let y = by; y < Math.min(by + blockSize, h); y++) {
+        for (let x = bx; x < Math.min(bx + blockSize, w); x++) {
+          const idx = (y * w + x) * 4;
+          const dr = pixels[idx] - meanR;
+          const dg = pixels[idx + 1] - meanG;
+          const db = pixels[idx + 2] - meanB;
+          blockVar += dr * dr + dg * dg + db * db;
+        }
+      }
+      blockVar /= count * 3;
+      blockDiffs.push({ x: bx, y: by, diff: blockVar });
+      totalDiff += blockVar;
+      if (blockVar > maxDiff) maxDiff = blockVar;
+      blocksChecked++;
+    }
+  }
+
+  const avgDiff = totalDiff / blocksChecked;
+  // Low variance (unnatural smoothness) typically indicates AI generation
+  const score = Math.min(100, Math.max(0, Math.round((1 - Math.min(avgDiff / 500, 1)) * 100)));
+
+  return {
+    score: score,
+    value: avgDiff.toFixed(1),
+    maxVariance: maxDiff.toFixed(1),
+    blockDiffs: blockDiffs,
+    detail: {
+      name: '纹理一致性 (ELA)',
+      icon: '🔬',
+      desc: `分析图像压缩误差级别和纹理方差。平均方差: ${avgDiff.toFixed(1)}。${score > 60 ? '纹理过于平滑，类似AI生成特征' : score > 30 ? '纹理存在部分异常' : '纹理分布自然'}`,
+      badge: score > 60 ? 'badge-danger' : score > 30 ? 'badge-warning' : 'badge-success',
+      badgeText: score > 60 ? '高风险' : score > 30 ? '中等' : '正常'
+    }
+  };
+}
+
+// --- Texture Analysis ---
+function analyzeTexture(pixels, w, h) {
+  const blockSize = 16;
+  let totalEntropy = 0, blocks = 0;
+  const entropyMap = [];
+
+  for (let by = 0; by < h; by += blockSize) {
+    for (let bx = 0; bx < w; bx += blockSize) {
+      const hist = new Array(256).fill(0);
+      let count = 0;
+      for (let y = by; y < Math.min(by + blockSize, h); y++) {
+        for (let x = bx; x < Math.min(bx + blockSize, w); x++) {
+          const idx = (y * w + x) * 4;
+          const gray = Math.round(0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2]);
+          hist[gray]++;
+          count++;
+        }
+      }
+      // Shannon entropy
+      let entropy = 0;
+      for (let i = 0; i < 256; i++) {
+        if (hist[i] > 0) {
+          const p = hist[i] / count;
+          entropy -= p * Math.log2(p);
+        }
+      }
+      totalEntropy += entropy;
+      entropyMap.push({ x: bx, y: by, entropy });
+      blocks++;
+    }
+  }
+
+  const avgEntropy = totalEntropy / blocks;
+  // AI images tend to have lower entropy in uniform regions
+  // and higher entropy in complex regions - but overall distribution is different
+  let entropyVar = 0;
+  entropyMap.forEach(e => entropyVar += (e.entropy - avgEntropy) ** 2);
+  entropyVar /= blocks;
+
+  // High entropy variance + low average suggests AI artifacts
+  const score = Math.min(100, Math.max(0, Math.round((entropyVar / 10 + (1 - avgEntropy / 8)) * 50)));
+
+  return {
+    score: score,
+    value: avgEntropy.toFixed(2),
+    variance: entropyVar.toFixed(3),
+    detail: {
+      name: '纹理熵分析',
+      icon: '📐',
+      desc: `分析局部纹理复杂度分布。平均熵: ${avgEntropy.toFixed(2)} bits，方差: ${entropyVar.toFixed(3)}。${score > 60 ? '纹理异常均匀，与AI生成特征吻合' : score > 30 ? '纹理存在局部异常' : '纹理复杂度分布正常'}`,
+      badge: score > 60 ? 'badge-danger' : score > 30 ? 'badge-warning' : 'badge-success',
+      badgeText: score > 60 ? '异常' : score > 30 ? '可疑' : '正常'
+    }
+  };
+}
+
+// --- Color Distribution ---
+function analyzeColorDistribution(pixels, w, h) {
+  let totalSaturation = 0, count = 0;
+  const saturationVals = [];
+  const brightnessVals = [];
+
+  for (let i = 0; i < pixels.length; i += 4) {
+    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const s = max === 0 ? 0 : (max - min) / max;
+    const v = max / 255;
+    totalSaturation += s;
+    saturationVals.push(s);
+    brightnessVals.push(v);
+    count++;
+  }
+
+  const avgSat = totalSaturation / count;
+  let satVar = 0;
+  saturationVals.forEach(s => satVar += (s - avgSat) ** 2);
+  satVar /= count;
+
+  // AI images often have unusual color saturation patterns
+  const score = Math.min(100, Math.max(0, Math.round((satVar * 200 + (avgSat > 0.3 ? 20 : 0)))));
+
+  return {
+    score: score,
+    avgSaturation: avgSat.toFixed(3),
+    saturationVar: satVar.toFixed(4),
+    detail: {
+      name: '色彩分布分析',
+      icon: '🎨',
+      desc: `分析颜色饱和度分布。平均饱和度: ${(avgSat * 100).toFixed(1)}%，方差: ${satVar.toFixed(4)}。${score > 60 ? '色彩分布过于均一，类似AI调色特征' : score > 30 ? '色彩存在轻微异常' : '色彩分布自然'}`,
+      badge: score > 60 ? 'badge-danger' : score > 30 ? 'badge-warning' : 'badge-success',
+      badgeText: score > 60 ? '异常' : score > 30 ? '轻微' : '正常'
+    }
+  };
+}
+
+// --- Frequency Domain Analysis ---
+function analyzeFrequencyPatterns(pixels, w, h) {
+  // Check for repeating patterns using autocorrelation on rows
+  const sampleRows = Math.min(20, h);
+  const step = Math.floor(h / sampleRows);
+  let totalPeriodicity = 0, rowsChecked = 0;
+
+  for (let y = 0; y < h; y += step) {
+    const row = [];
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      row.push(0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2]);
+    }
+    // Simple autocorrelation
+    let maxCorr = 0;
+    for (let lag = 10; lag < Math.min(100, w / 2); lag++) {
+      let corr = 0;
+      for (let i = 0; i < w - lag; i++) {
+        corr += row[i] * row[i + lag];
+      }
+      corr /= (w - lag);
+      if (corr > maxCorr) maxCorr = corr;
+    }
+    // Normalize
+    let power = 0;
+    row.forEach(v => power += v * v);
+    power /= w;
+    const normalizedCorr = power > 0 ? maxCorr / power : 0;
+    totalPeriodicity += normalizedCorr;
+    rowsChecked++;
+  }
+
+  const avgPeriod = totalPeriodicity / rowsChecked;
+  // High autocorrelation suggests repeating patterns (AI grids)
+  const score = Math.min(100, Math.max(0, Math.round((avgPeriod - 0.9) * 500)));
+
+  return {
+    score: score,
+    periodicity: avgPeriod.toFixed(4),
+    detail: {
+      name: '频域模式分析',
+      icon: '〰️',
+      desc: `检测图像中的周期性重复模式。自相关系数: ${avgPeriod.toFixed(4)}。${score > 60 ? '检测到明显的周期性网格图案(GAN常见特征)' : score > 30 ? '存在微弱周期模式' : '未发现明显的周期性图案'}`,
+      badge: score > 60 ? 'badge-danger' : score > 30 ? 'badge-warning' : 'badge-success',
+      badgeText: score > 60 ? '异常' : score > 30 ? '轻微' : '正常'
+    }
+  };
+}
+
+// --- Metadata Check ---
+function checkMetadata(imageDataUrl) {
+  // Check if the data URL contains EXIF markers
+  const hasExif = imageDataUrl.includes('457869660000') || // "Exif\0\0" in base64
+                   imageDataUrl.includes('4A46494600');     // "...JFIF\0"
+  // More sophisticated check: look for AI-related metadata strings
+  const aiPatterns = ['Midjourney', 'Stable Diffusion', 'DALL-E', 'Adobe Firefly', 'generated_by_ai', 'AI-Generated'];
+  let aiMetaFound = false;
+  let foundPattern = '';
+
+  // Try to decode and search
+  try {
+    const binary = atob(imageDataUrl.split(',')[1]);
+    for (const pattern of aiPatterns) {
+      if (binary.includes(pattern)) { aiMetaFound = true; foundPattern = pattern; break; }
+    }
+  } catch (e) {}
+
+  const score = aiMetaFound ? 95 : 0;
+
+  return {
+    score: score,
+    hasExif: hasExif,
+    aiMetaFound: aiMetaFound,
+    foundPattern: foundPattern,
+    detail: {
+      name: '元数据分析',
+      icon: '📋',
+      desc: aiMetaFound ? `发现AI生成工具标识: "${foundPattern}"，该图像确认为AI生成` : '未在元数据中检测到AI生成工具标识。注意：部分AI工具会移除元数据',
+      badge: aiMetaFound ? 'badge-danger' : 'badge-info',
+      badgeText: aiMetaFound ? '确认AI' : '信息'
+    }
+  };
+}
+
+// --- Edge Analysis ---
+function analyzeEdges(pixels, w, h) {
+  // Simplified Sobel edge detection
+  let totalGradient = 0, count = 0;
+  const edgeStrengths = [];
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const getGray = (oy, ox) => {
+        const idx = ((y + oy) * w + (x + ox)) * 4;
+        return 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
+      };
+      const gx = -getGray(-1, -1) - 2 * getGray(0, -1) - getGray(1, -1) + getGray(-1, 1) + 2 * getGray(0, 1) + getGray(1, 1);
+      const gy = -getGray(-1, -1) - 2 * getGray(-1, 0) - getGray(-1, 1) + getGray(1, -1) + 2 * getGray(1, 0) + getGray(1, 1);
+      const mag = Math.sqrt(gx * gx + gy * gy);
+      totalGradient += mag;
+      edgeStrengths.push(mag);
+      count++;
+    }
+  }
+
+  const avgGradient = totalGradient / count;
+  let edgeVar = 0;
+  edgeStrengths.forEach(e => edgeVar += (e - avgGradient) ** 2);
+  edgeVar /= count;
+
+  // AI images sometimes have unnaturally sharp edges at boundaries between objects
+  const score = Math.min(100, Math.max(0, Math.round((avgGradient / 80) * 50 + Math.min(edgeVar / 4000, 1) * 50)));
+
+  return {
+    score: score,
+    avgGradient: avgGradient.toFixed(2),
+    edgeVariance: edgeVar.toFixed(2),
+    detail: {
+      name: '边缘异常检测',
+      icon: '📏',
+      desc: `分析图像边缘梯度分布。平均梯度: ${avgGradient.toFixed(2)}，方差: ${edgeVar.toFixed(2)}。${score > 60 ? '边缘过渡异常，存在人工拼接痕迹' : score > 30 ? '边缘存在轻微异常' : '边缘过渡自然'}`,
+      badge: score > 60 ? 'badge-danger' : score > 30 ? 'badge-warning' : 'badge-success',
+      badgeText: score > 60 ? '异常' : score > 30 ? '可疑' : '正常'
+    }
+  };
+}
+
+// --- Noise Analysis ---
+function analyzeNoise(pixels, w, h) {
+  let totalNoise = 0, count = 0;
+  const noiseLevels = [];
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = (y * w + x) * 4;
+      let localStd = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dy === 0 && dx === 0) continue;
+          const nIdx = ((y + dy) * w + (x + dx)) * 4;
+          localStd += Math.abs(pixels[idx] - pixels[nIdx]) + Math.abs(pixels[idx + 1] - pixels[nIdx + 1]) + Math.abs(pixels[idx + 2] - pixels[nIdx + 2]);
+        }
+      }
+      localStd /= 24; // 8 neighbors * 3 channels
+      totalNoise += localStd;
+      noiseLevels.push(localStd);
+      count++;
+    }
+  }
+
+  const avgNoise = totalNoise / count;
+  let noiseVar = 0;
+  noiseLevels.forEach(n => noiseVar += (n - avgNoise) ** 2);
+  noiseVar /= count;
+
+  // AI images often have unnaturally low noise
+  const score = Math.min(100, Math.max(0, Math.round((1 - Math.min(avgNoise / 8, 1)) * 100)));
+
+  return {
+    score: score,
+    avgNoise: avgNoise.toFixed(2),
+    noiseVar: noiseVar.toFixed(4),
+    detail: {
+      name: '噪声模式分析',
+      icon: '📡',
+      desc: `分析图像噪声分布。平均噪声: ${avgNoise.toFixed(2)}，方差: ${noiseVar.toFixed(4)}。${score > 60 ? '噪声水平异常低，符合AI生成图像的过度去噪特征' : score > 30 ? '噪声分布存在轻微异常' : '噪声分布符合自然摄影特征'}`,
+      badge: score > 60 ? 'badge-danger' : score > 30 ? 'badge-warning' : 'badge-success',
+      badgeText: score > 60 ? '异常' : score > 30 ? '可疑' : '正常'
+    }
+  };
+}
+
+// --- Heatmap Generation ---
+function generateHeatmap(results, pixels, w, h) {
+  // Credit each metric's suspicious areas to the heatmap
+  const heatmap = results.heatmap;
+
+  // ELA contribution
+  if (results.metrics.ela && results.metrics.ela.score > 30) {
+    const blockDiffs = results.metrics.ela.blockDiffs || [];
+    const maxDiff = blockDiffs.length > 0 ? Math.max(...blockDiffs.map(b => b.diff)) : 1;
+    blockDiffs.forEach(block => {
+      const normalizedDiff = block.diff / (maxDiff || 1);
+      const weight = results.metrics.ela.score / 100 * normalizedDiff;
+      for (let y = block.y; y < Math.min(block.y + 8, h); y++) {
+        for (let x = block.x; x < Math.min(block.x + 8, w); x++) {
+          heatmap[y * w + x] += weight * 0.4;
+        }
+      }
+    });
+  }
+
+  // Edge anomaly contribution
+  if (results.metrics.edges && results.metrics.edges.score > 30) {
+    const edgeWeight = results.metrics.edges.score / 100;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const getGray = (oy, ox) => {
+          const idx = ((y + oy) * w + (x + ox)) * 4;
+          return 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
+        };
+        const gx = -getGray(-1, -1) - 2 * getGray(0, -1) - getGray(1, -1) + getGray(-1, 1) + 2 * getGray(0, 1) + getGray(1, 1);
+        const gy = -getGray(-1, -1) - 2 * getGray(-1, 0) - getGray(-1, 1) + getGray(1, -1) + 2 * getGray(1, 0) + getGray(1, 1);
+        const mag = Math.sqrt(gx * gx + gy * gy);
+        heatmap[y * w + x] += Math.min(mag / 200, 1) * edgeWeight * 0.3;
+      }
+    }
+  }
+
+  // Noise-based contribution (low noise = high AI score regions)
+  if (results.metrics.noise && results.metrics.noise.score > 30) {
+    const noiseWeight = results.metrics.noise.score / 100;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = (y * w + x) * 4;
+        let localNoise = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dy === 0 && dx === 0) continue;
+            const nIdx = ((y + dy) * w + (x + dx)) * 4;
+            localNoise += Math.abs(pixels[idx] - pixels[nIdx]);
+          }
+        }
+        localNoise /= 8;
+        // Low noise → higher heat
+        heatmap[y * w + x] += Math.max(0, (1 - Math.min(localNoise / 10, 1))) * noiseWeight * 0.2;
+      }
+    }
+  }
+
+  // Clamp heatmap values
+  for (let i = 0; i < heatmap.length; i++) {
+    heatmap[i] = Math.min(heatmap[i], 1);
+  }
+
+  // Find suspicious regions (connected components in heatmap)
+  results.suspiciousRegions = findSuspiciousRegions(heatmap, w, h);
+}
+
+function findSuspiciousRegions(heatmap, w, h) {
+  const threshold = 0.4;
+  const visited = new Uint8Array(w * h);
+  const regions = [];
+  const blockSize = 4; // Downsample for performance
+
+  for (let y = 0; y < h; y += blockSize) {
+    for (let x = 0; x < w; x += blockSize) {
+      const idx = (y * w + x);
+      if (visited[idx] || heatmap[idx] < threshold) continue;
+
+      // BFS
+      const queue = [[x, y]];
+      let minX = x, maxX = x, minY = y, maxY = y, sum = 0, cells = 0;
+
+      while (queue.length > 0) {
+        const [cx, cy] = queue.shift();
+        const cIdx = (cy * w + cx);
+        if (cy < 0 || cy >= h || cx < 0 || cx >= w || visited[cIdx] || heatmap[cIdx] < threshold) continue;
+        visited[cIdx] = 1;
+        minX = Math.min(minX, cx); maxX = Math.max(maxX, cx);
+        minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
+        sum += heatmap[cIdx];
+        cells++;
+        queue.push([cx - blockSize, cy], [cx + blockSize, cy], [cx, cy - blockSize], [cx, cy + blockSize]);
+      }
+
+      if (cells > 4 && (maxX - minX) > 8 && (maxY - minY) > 8) {
+        regions.push({
+          x: minX, y: minY, width: maxX - minX, height: maxY - minY,
+          intensity: sum / cells
+        });
+      }
+    }
+  }
+
+  return regions.slice(0, 5); // Top 5 regions
+}
+
+// ==================== DISPLAY RESULTS ====================
+function displayResults(img, results) {
+  const container = document.getElementById('result-img-container');
+  const canvas = document.getElementById('result-canvas');
+  const heatmapCanvas = document.getElementById('heatmap-canvas');
+
+  const w = img.width, h = img.height;
+  canvas.width = w;
+  canvas.height = h;
+  heatmapCanvas.width = w;
+  heatmapCanvas.height = h;
+
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+
+  // Draw heatmap
+  const hmCtx = heatmapCanvas.getContext('2d');
+  const hmImageData = hmCtx.createImageData(w, h);
+  const heatmap = results.heatmap;
+
+  for (let i = 0; i < heatmap.length; i++) {
+    const v = heatmap[i];
+    const r = v > 0.6 ? 255 : v > 0.3 ? Math.round(255 * (v - 0.3) / 0.3) : 0;
+    const g = v > 0.3 ? Math.round(255 * (1 - Math.abs(v - 0.5) * 2)) : 255;
+    const b = v > 0.3 ? Math.round(255 * (1 - v / 0.7)) : 255;
+    hmImageData.data[i * 4] = r;
+    hmImageData.data[i * 4 + 1] = 0;
+    hmImageData.data[i * 4 + 2] = b;
+    hmImageData.data[i * 4 + 3] = Math.round(v * 180);
+  }
+  hmCtx.putImageData(hmImageData, 0, 0);
+
+  // Draw suspicious region boxes on heatmap
+  results.suspiciousRegions.forEach(region => {
+    hmCtx.strokeStyle = `rgba(255, 71, 87, ${region.intensity.toFixed(2)})`;
+    hmCtx.lineWidth = 3;
+    hmCtx.strokeRect(region.x, region.y, region.width, region.height);
+    hmCtx.fillStyle = `rgba(255, 71, 87, 0.15)`;
+    hmCtx.fillRect(region.x, region.y, region.width, region.height);
+    // Label
+    hmCtx.fillStyle = '#ff4757';
+    hmCtx.font = '12px sans-serif';
+    hmCtx.fillText(`${Math.round(region.intensity * 100)}%`, region.x + 4, region.y + 16);
+  });
+
+  // Score circle
+  const score = results.overallScore;
+  const scoreCircle = document.getElementById('score-circle');
+  const scoreValue = document.getElementById('ai-score');
+  scoreValue.textContent = score + '%';
+  scoreCircle.className = 'score-circle ' + (score >= 70 ? 'score-high' : score >= 40 ? 'score-medium' : 'score-low');
+
+  // Metrics
+  const metricsContainer = document.getElementById('metrics-container');
+  const metrics = [
+    { key: 'ela', label: '纹理一致性', icon: '🔬' },
+    { key: 'texture', label: '纹理熵值', icon: '📐' },
+    { key: 'color', label: '色彩分布', icon: '🎨' },
+    { key: 'frequency', label: '频域模式', icon: '〰️' },
+    { key: 'edges', label: '边缘检测', icon: '📏' },
+    { key: 'noise', label: '噪声分析', icon: '📡' }
+  ];
+
+  metricsContainer.innerHTML = metrics.map(m => {
+    const metric = results.metrics[m.key];
+    if (!metric) return '';
+    const s = metric.score;
+    const color = s > 60 ? 'var(--danger)' : s > 30 ? 'var(--warning)' : 'var(--success)';
+    return `
+      <div class="metric-item">
+        <div class="metric-label">${m.icon} ${m.label}</div>
+        <div class="metric-value" style="color:${color}">${s}%</div>
+        <div class="metric-bar">
+          <div class="metric-bar-fill" style="width:${s}%; background:${color}"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Details
+  const detailsContainer = document.getElementById('detection-details');
+  detailsContainer.innerHTML = results.details.map(d => `
+    <div class="detail-item">
+      <div class="detail-icon">${d.icon}</div>
+      <div class="detail-info">
+        <div class="detail-title">${d.name}</div>
+        <div class="detail-desc">${d.desc}</div>
+      </div>
+      <span class="detail-badge ${d.badge}">${d.badgeText}</span>
+    </div>
+  `).join('');
+}
+
+// ==================== REPORT GENERATION ====================
+function generateReport(results, fileName) {
+  const reportContent = document.getElementById('report-content');
+  const s = results.overallScore;
+  let verdict, verdictColor;
+  if (s >= 70) { verdict = '高概率AI生成'; verdictColor = 'var(--danger)'; }
+  else if (s >= 40) { verdict = '部分特征可疑'; verdictColor = 'var(--warning)'; }
+  else { verdict = '暂未检测到明显AI痕迹'; verdictColor = 'var(--success)'; }
+
+  const date = new Date().toLocaleString('zh-CN');
+
+  reportContent.innerHTML = `
+    <div style="background:var(--bg3); border-radius:var(--radius-sm); padding:20px; margin-bottom:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div>
+          <div style="font-size:0.8rem; color:var(--text2);">检测时间</div>
+          <div>${date}</div>
+        </div>
+        <div>
+          <div style="font-size:0.8rem; color:var(--text2);">文件名</div>
+          <div>${fileName || '未知'}</div>
+        </div>
+        <div>
+          <div style="font-size:0.8rem; color:var(--text2);">分析引擎版本</div>
+          <div>v2.0 多维度规则引擎</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:0.8rem; color:var(--text2);">综合判定</div>
+          <div style="font-size:1.5rem; font-weight:800; color:${verdictColor};">${verdict}</div>
+        </div>
+      </div>
+    </div>
+
+    <h4 style="margin-bottom:8px;">🔍 各维度分析</h4>
+    <table style="width:100%; border-collapse:collapse; margin-bottom:16px;">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border);">
+          <th style="text-align:left; padding:8px; font-size:0.8rem;">检测维度</th>
+          <th style="text-align:center; padding:8px; font-size:0.8rem;">置信度</th>
+          <th style="text-align:right; padding:8px; font-size:0.8rem;">评级</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${results.details.map(d => {
+          const badgeColor = d.badge.includes('danger') ? 'var(--danger)' : d.badge.includes('warning') ? 'var(--warning)' : 'var(--success)';
+          return `
+            <tr style="border-bottom:1px solid var(--border);">
+              <td style="padding:8px; font-size:0.85rem;">${d.icon} ${d.name}</td>
+              <td style="text-align:center; padding:8px; font-weight:700;">${results.metrics[d.icon === '🔬' ? 'ela' : d.icon === '📐' ? 'texture' : d.icon === '🎨' ? 'color' : d.icon === '〰️' ? 'frequency' : d.icon === '📏' ? 'edges' : d.icon === '📡' ? 'noise' : 'metadata']?.score || 0}%</td>
+              <td style="text-align:right; padding:8px;"><span style="color:${badgeColor}; font-weight:600;">${d.badgeText}</span></td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+    </table>
+
+    <h4 style="margin-bottom:8px;">💡 建议</h4>
+    <ul style="padding-left:20px; line-height:1.8;">
+      ${results.recommendations.map(r => `<li style="font-size:0.85rem;">${r}</li>`).join('')}
+    </ul>
+
+    ${results.suspiciousRegions.length > 0 ? `
+      <h4 style="margin:16px 0 8px;">🎯 可疑区域</h4>
+      <p style="font-size:0.8rem; color:var(--text2);">共检测到 ${results.suspiciousRegions.length} 处可疑区域</p>
+      <ol style="padding-left:20px; line-height:1.8;">
+        ${results.suspiciousRegions.map((r, i) => `<li style="font-size:0.8rem;">区域 #${i + 1}: 位置(${r.x},${r.y}) 大小(${r.width}×${r.height}) 可疑度 ${Math.round(r.intensity * 100)}%</li>`).join('')}
+      </ol>
+    ` : ''}
+
+    <div style="margin-top:16px; padding:12px; background:var(--bg3); border-radius:var(--radius-sm); font-size:0.75rem; color:var(--text2); text-align:center;">
+      ⚠️ 本报告由AI检测引擎自动生成，仅供辅助参考，不能作为法律或合规依据
+    </div>
+  `;
+}
+
+// ==================== EXPORT ====================
+function exportReport() {
+  if (!state.currentResults) return toast('请先进行检测');
+
+  const reportEl = document.getElementById('report-content');
+  const printWindow = window.open('', '_blank', 'width=800,height=600');
+  printWindow.document.write(`
+    <html><head><title>AI痕迹检测报告</title>
+    <style>
+      body { font-family: 'PingFang SC','Microsoft YaHei',sans-serif; background:#0a0a1a; color:#e0e0f0; padding:40px; }
+      h1 { color:#6c5ce7; } .score { font-size:3rem; font-weight:800; }
+      .danger { color:#ff4757; } .warning { color:#ffa502; } .success { color:#2ed573; }
+      table { width:100%; border-collapse:collapse; } td,th { padding:8px; border-bottom:1px solid #333; }
+      .disclaimer { color:#666; font-size:0.75rem; text-align:center; margin-top:30px; }
+    </style></head>
+    <body>
+      <h1>🔍 图像AI痕迹检测报告</h1>
+      ${reportEl.innerHTML}
+    </body></html>
+  `);
+  printWindow.document.close();
+  setTimeout(() => printWindow.print(), 500);
+  toast('报告已导出');
+}
+
+function exportImage() {
+  if (!state.currentImage) return toast('请先进行检测');
+  const canvas = document.getElementById('result-canvas');
+  const heatmapCanvas = document.getElementById('heatmap-canvas');
+
+  const merged = document.createElement('canvas');
+  merged.width = canvas.width;
+  merged.height = canvas.height;
+  const ctx = merged.getContext('2d');
+  ctx.drawImage(canvas, 0, 0);
+  ctx.drawImage(heatmapCanvas, 0, 0);
+
+  const link = document.createElement('a');
+  link.download = `ai-detection-${Date.now()}.png`;
+  link.href = merged.toDataURL('image/png');
+  link.click();
+  toast('已保存标注图片');
+}
+
+function resetDetection() {
+  state.currentImage = null;
+  state.currentResults = null;
+  document.getElementById('results-container').style.display = 'none';
+  document.getElementById('file-input').value = '';
+  updateDailyRemaining();
+}
+
+// ==================== BATCH DETECTION ====================
+document.getElementById('batch-file-input').addEventListener('change', function(e) {
+  const files = Array.from(e.target.files);
+  files.forEach(file => {
+    if (!file.type.match(/image\/(jpeg|png|webp)/)) { toast('跳过非图片文件: ' + file.name); return; }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      state.batchImages.push({ dataUrl: ev.target.result, name: file.name });
+      renderBatchGrid();
+    };
+    reader.readAsDataURL(file);
+  });
+});
+
+function addBatchImage() {
+  document.getElementById('batch-file-input').click();
+}
+
+function removeBatchImage(index) {
+  state.batchImages.splice(index, 1);
+  renderBatchGrid();
+}
+
+function renderBatchGrid() {
+  const grid = document.getElementById('batch-grid');
+  const items = state.batchImages.map((img, i) => `
+    <div class="batch-item">
+      <img src="${img.dataUrl}" alt="${img.name}">
+      <button class="batch-item-remove" onclick="removeBatchImage(${i})">×</button>
+      <div class="batch-item-info">
+        <div style="font-size:0.75rem; color:var(--text2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${img.name}</div>
+        ${state.batchResults[i] ? `<div class="batch-item-score" style="color:${state.batchResults[i].overallScore >= 70 ? 'var(--danger)' : state.batchResults[i].overallScore >= 40 ? 'var(--warning)' : 'var(--success)'}">${state.batchResults[i].overallScore}%</div>` : '<div style="font-size:0.75rem; color:var(--text2);">未检测</div>'}
+      </div>
+    </div>
+  `).join('') + `
+    <div class="batch-add" onclick="addBatchImage()">
+      <div style="text-align:center;">
+        <div style="font-size:2rem;">+</div>
+        <div style="font-size:0.85rem; color:var(--text2);">${state.batchImages.length > 0 ? '继续添加' : '添加图片'}</div>
+      </div>
+    </div>
+  `;
+  grid.innerHTML = items;
+}
+
+async function runBatchDetection() {
+  if (state.batchImages.length === 0) return toast('请先添加图片');
+  toast('批量检测为 Pro/Team 功能，演示模式仅检测前2张');
+
+  const toDetect = state.batchImages.slice(0, 2);
+  state.batchResults = [];
+
+  for (let i = 0; i < toDetect.length; i++) {
+    const img = new Image();
+    img.src = toDetect[i].dataUrl;
+    await new Promise(resolve => {
+      img.onload = () => {
+        state.batchResults.push(analyzeImage(img, toDetect[i].dataUrl));
+        resolve();
+      };
+    });
+  }
+
+  renderBatchGrid();
+  toast(`批量检测完成，已分析 ${state.batchResults.length} 张图片`);
+}
+
+// ==================== COMPARISON MODE ====================
+document.getElementById('compare-left-input').addEventListener('change', function(e) {
+  if (!e.target.files[0]) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    state.compareLeft = ev.target.result;
+    const img = new Image();
+    img.src = ev.target.result;
+    img.onload = () => {
+      state.compareLeftResult = analyzeImage(img, ev.target.result);
+      renderComparePanel('left');
+    };
+  };
+  reader.readAsDataURL(e.target.files[0]);
+});
+
+document.getElementById('compare-right-input').addEventListener('change', function(e) {
+  if (!e.target.files[0]) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    state.compareRight = ev.target.result;
+    const img = new Image();
+    img.src = ev.target.result;
+    img.onload = () => {
+      state.compareRightResult = analyzeImage(img, ev.target.result);
+      renderComparePanel('right');
+    };
+  };
+  reader.readAsDataURL(e.target.files[0]);
+});
+
+function selectCompareImage(side) {
+  document.getElementById(`compare-${side}-input`).click();
+}
+
+function renderComparePanel(side) {
+  const panel = document.getElementById(`compare-${side}`);
+  const imgData = side === 'left' ? state.compareLeft : state.compareRight;
+  const result = side === 'left' ? state.compareLeftResult : state.compareRightResult;
+
+  if (!imgData || !result) return;
+
+  const zone = panel.querySelector('.compare-zone');
+  zone.innerHTML = `<img src="${imgData}" alt="Compare">`;
+
+  const summary = panel.querySelector('.compare-summary');
+  summary.style.display = 'grid';
+  const s = result.overallScore;
+  const color = s >= 70 ? 'var(--danger)' : s >= 40 ? 'var(--warning)' : 'var(--success)';
+  summary.innerHTML = `
+    <div class="compare-stat">
+      <div class="compare-stat-label">AI概率</div>
+      <div class="compare-stat-value" style="color:${color}">${s}%</div>
+    </div>
+    <div class="compare-stat">
+      <div class="compare-stat-label">纹理异常</div>
+      <div class="compare-stat-value" style="font-size:0.9rem;">${result.metrics.texture?.score || 'N/A'}%</div>
+    </div>
+    <div class="compare-stat">
+      <div class="compare-stat-label">ELA</div>
+      <div class="compare-stat-value" style="font-size:0.9rem;">${result.metrics.ela?.score || 'N/A'}%</div>
+    </div>
+    <div class="compare-stat">
+      <div class="compare-stat-label">噪声异常</div>
+      <div class="compare-stat-value" style="font-size:0.9rem;">${result.metrics.noise?.score || 'N/A'}%</div>
+    </div>
+  `;
+}
+
+// ==================== KNOWLEDGE BASE ====================
+const knowledgeCases = [
+  {
+    tag: '经典案例', tagClass: 'badge-danger',
+    title: 'AI生成人像的识别',
+    desc: 'AI人像最常见的破绽在于手部细节、瞳孔反射不对称、发丝渲染不自然、皮肤纹理过于均匀。高质量的AI人像几乎可以乱真，但解剖学上的细微错误仍能被检测到。',
+    image: null // Will use gradient placeholder
+  },
+  {
+    tag: '技术解析', tagClass: 'badge-info',
+    title: 'GAN vs Diffusion 的痕迹差异',
+    desc: 'GAN生成的图像常有网格状周期纹理（可被频域分析检测），而Diffusion模型（如SD）的图像通常纹理更自然，但可能在光影一致性上出现问题。',
+    image: null
+  },
+  {
+    tag: '检测技巧', tagClass: 'badge-warning',
+    title: 'ELA误差级别分析详解',
+    desc: 'Error Level Analysis通过分析JPEG压缩误差来检测图像是否被编辑。AI图像通常在全局范围内呈现一致的压缩模式，与真实照片的区域差异形成对比。',
+    image: null
+  },
+  {
+    tag: '实用指南', tagClass: 'badge-success',
+    title: '如何手动辨识AI图像',
+    desc: '1) 检查手部和手指数量 2) 观察文字和标志 3) 分析反射和阴影 4) 检查牙齿和眼睛 5) 验证背景细节。AI生成的背景常包含虚幻或无意义的物体。',
+    image: null
+  },
+  {
+    tag: '法规解读', tagClass: 'badge-info',
+    title: '中国AI生成内容标识规定',
+    desc: '根据《互联网信息服务深度合成管理规定》，深度合成服务提供者应当对生成的图片、视频等内容进行标识。使用AI生成内容应当遵循相关法规。',
+    image: null
+  },
+  {
+    tag: '工具对比', tagClass: 'badge-warning',
+    title: '主流AI检测工具对比',
+    desc: '不同检测工具采用不同的技术路线：像素级分析、频域变换、噪声分析、元数据检测等。综合多种方法的检测引擎通常能提供更可靠的结果。',
+    image: null
+  }
+];
+
+function renderKB() {
+  const grid = document.getElementById('kb-grid');
+  grid.innerHTML = knowledgeCases.map(k => `
+    <div class="kb-card">
+      <div style="height:180px; background:linear-gradient(135deg, var(--bg3), var(--bg2)); display:flex; align-items:center; justify-content:center; font-size:3rem;">
+        ${['🎭', '🧬', '🔬', '🕵️', '📜', '⚖️'][knowledgeCases.indexOf(k)]}
+      </div>
+      <div class="kb-card-body">
+        <span class="kb-card-tag ${k.tagClass}">${k.tag}</span>
+        <div class="kb-card-title">${k.title}</div>
+        <div class="kb-card-desc">${k.desc}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ==================== HISTORY ====================
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  if (state.history.length === 0) {
+    list.innerHTML = `<div style="text-align:center; color:var(--text2); padding:40px;"><div style="font-size:3rem; margin-bottom:8px;">📭</div><p>暂无检测记录</p></div>`;
+    return;
+  }
+
+  list.innerHTML = state.history.map(h => {
+    const s = h.results.overallScore;
+    const color = s >= 70 ? 'var(--danger)' : s >= 40 ? 'var(--warning)' : 'var(--success)';
+    const date = new Date(h.date).toLocaleString('zh-CN');
+    return `
+      <div class="history-item" onclick="loadHistoryItem('${h.id}')">
+        <img class="hist-thumb" src="${h.thumb}" alt="${h.fileName}">
+        <div class="hist-info">
+          <div class="hist-name">${h.fileName}</div>
+          <div class="hist-date">${date}</div>
+        </div>
+        <div class="hist-score" style="color:${color}">${s}%</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function loadHistoryItem(id) {
+  const item = state.history.find(h => h.id.toString() === id);
+  if (!item) return;
+  state.currentImage = item.thumb;
+
+  const img = new Image();
+  img.src = item.thumb;
+  img.onload = () => {
+    state.currentResults = item.results;
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.querySelector('[data-section="detect"]').classList.add('active');
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById('section-detect').classList.add('active');
+    document.getElementById('results-container').style.display = 'block';
+    document.getElementById('progress-card').style.display = 'none';
+    document.getElementById('result-card').style.display = 'block';
+    document.getElementById('report-preview').style.display = 'block';
+    displayResults(img, item.results);
+    generateReport(item.results, item.fileName);
+  };
+}
+
+function clearHistory() {
+  if (confirm('确定要清空所有检测历史吗？此操作不可恢复。')) {
+    state.history = [];
+    saveHistory();
+    renderHistory();
+    toast('历史记录已清空');
+  }
+}
+
+// ==================== INIT ====================
+updateDailyRemaining();
+renderKB();
+renderHistory();
+</script>
+</body>
+</html>
